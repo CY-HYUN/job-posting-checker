@@ -10,7 +10,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
   :root {
-    --bg: #f6f7f9; --surface: #ffffff; --sunken: #f9fafb; --fg: #111827; --muted: #5b6472; --faint: #8a93a1;
+    --bg: #f6f7f9; --surface: #ffffff; --sunken: #f9fafb; --fg: #111827; --muted: #5b6472; --faint: #666f7d;
     --line: #e5e7eb; --line-strong: #d1d5db;
     --accent: #2f54eb; --accent-fg: #ffffff; --accent-soft: #eef2ff;
     --good: #0f7a4d; --good-bg: #e8f6ef; --warn: #8a5300; --warn-bg: #fdf4e2; --bad: #b42318; --bad-bg: #fdeceb;
@@ -19,7 +19,7 @@
   }
   @media (prefers-color-scheme: dark) {
     :root:not([data-theme="light"]) {
-      --bg: #0e1015; --surface: #161922; --sunken: #12151c; --fg: #e8eaf0; --muted: #a0a7b4; --faint: #7a8291;
+      --bg: #0e1015; --surface: #161922; --sunken: #12151c; --fg: #e8eaf0; --muted: #a0a7b4; --faint: #848c9b;
       --line: #262a35; --line-strong: #343947;
       --accent: #8aa4ff; --accent-fg: #0b1230; --accent-soft: #1b2340;
       --good: #6ad3a2; --good-bg: #12291f; --warn: #f2c063; --warn-bg: #2f2410; --bad: #ff8d84; --bad-bg: #321715;
@@ -28,7 +28,7 @@
     }
   }
   :root[data-theme="dark"] {
-    --bg: #0e1015; --surface: #161922; --sunken: #12151c; --fg: #e8eaf0; --muted: #a0a7b4; --faint: #7a8291;
+    --bg: #0e1015; --surface: #161922; --sunken: #12151c; --fg: #e8eaf0; --muted: #a0a7b4; --faint: #848c9b;
     --line: #262a35; --line-strong: #343947;
     --accent: #8aa4ff; --accent-fg: #0b1230; --accent-soft: #1b2340;
     --good: #6ad3a2; --good-bg: #12291f; --warn: #f2c063; --warn-bg: #2f2410; --bad: #ff8d84; --bad-bg: #321715;
@@ -136,6 +136,7 @@
   details li { margin: 7px 0; }
   details b { color: var(--fg); }
   footer { margin-top: 20px; color: var(--faint); font-size: .84rem; max-width: 80ch; }
+  ::placeholder { color: var(--faint); opacity: 1; }
 </style>
 </head>
 <body>
