@@ -84,10 +84,10 @@ def read_url(req: urllib.request.Request) -> str:
         except (OSError, http.client.HTTPException) as e:
             if attempt == 2 or (isinstance(e, urllib.error.HTTPError) and e.code < 500 and e.code != 429):
                 raise
-            # a 429 that asks for more than 10 s, or until a date, is not retried: Workable asked for 83,988 s on
+            # an answer that asks for more than 10 s, or until a date, is not retried: Workable asked for 83,988 s on
             # 2026-09-29, and asking again 3 s later only extends a ban like that. One that names no wait is, after 3 s
             wait = (e.headers.get("Retry-After") or "").strip() if isinstance(e, urllib.error.HTTPError) and e.headers else ""
-            if isinstance(e, urllib.error.HTTPError) and e.code == 429 and wait and not (wait.isdigit() and int(wait) <= 10):
+            if wait and not (wait.isdigit() and int(wait) <= 10):
                 raise
             time.sleep(int(wait) if wait.isdigit() else RETRY_WAIT)
 
@@ -370,7 +370,7 @@ def keep_place(location: str) -> bool:
         return True
     for p in parts:
         label, hits = eligibility(p, True)
-        if any(h.startswith("D11 ") for h in hits):
+        if any(h.startswith(("D11 ", "D13 ")) for h in hits):
             continue                    # "Remote (Europe, except France)" names France to leave it out
         # "Paris, FR": Teamtailor writes the country as its ISO code, and a suburb name alone is in no list
         if re.search(FRANCE_PLACE, p, re.I) or re.search(r"(?:^|,\s*)FR\s*$", p) or label == "allow" or (label == "unclear" and hits):
@@ -545,7 +545,7 @@ def selftest() -> int:
     except ValueError:
         pass
     # read_url: one retry for a timeout or a 5xx, none for a 4xx
-    real_open, real_wait = urllib.request.urlopen, globals()["RETRY_WAIT"]
+    real_open, real_sleep = urllib.request.urlopen, time.sleep
     tries = []
 
     def flaky(errors):
@@ -559,10 +559,11 @@ def selftest() -> int:
     def http_error(code, retry_after=None):
         return urllib.error.HTTPError("u", code, "x", {"Retry-After": retry_after} if retry_after else None, None)
 
-    globals()["RETRY_WAIT"] = 0
+    time.sleep = lambda s: None
     try:
         for name, errors, want in (("a timeout is tried again", [TimeoutError("t")], (2, "ok")),
                                    ("a 503 is tried again", [http_error(503)], (2, "ok")),
+                                   ("a 503 asking an hour is not", [http_error(503, "3600")], (1, "HTTPError")),
                                    ("a dropped connection is tried again", [http.client.RemoteDisconnected("x")], (2, "ok")),
                                    ("a reset connection is tried again", [ConnectionResetError("x")], (2, "ok")),
                                    ("an SSL error in the read is tried again", [ssl.SSLError("x")], (2, "ok")),
@@ -580,7 +581,7 @@ def selftest() -> int:
                 got = type(e).__name__
             expect(name, (len(tries), got), want)
     finally:
-        urllib.request.urlopen, globals()["RETRY_WAIT"] = real_open, real_wait
+        urllib.request.urlopen, time.sleep = real_open, real_sleep
     real_robots = globals()["robots_txt"]
     globals()["robots_txt"] = lambda host: "User-agent: *\nDisallow: /wday/"
     try:
@@ -659,7 +660,16 @@ def selftest() -> int:
                         ("Issy-les-Moulineaux, FR", True), ("London, GB; FR", True), ("Frankfurt", False),
                         # France left out by name; a region of it left out is still France (2026-12-24)
                         ("Remote (Europe, except France)", False), ("Paris; Remote (Europe, except France)", True),
-                        ("Télétravail (hors Île-de-France)", True), ("Toulouse or Berlin, Germany", True)]:
+                        ("Télétravail (hors Île-de-France)", True), ("Toulouse or Berlin, Germany", True),
+                        ("Remote (Europe, except Germany, France)", False), ("Remote (EU excluding UK/France)", False),
+                        ("Remote (Europe except Spain, Italy and France)", False), ("Remote (Europe, France excluded)", False),
+                        ("Remote (Europe except Spain, Italy & France)", False), ("Europe sauf Allemagne, France", False),
+                        ("Remote Europe (no France)", False), ("Remote outside France", False),
+                        # the country after a French town, an office or another place left out: still France
+                        ("Hors Paris, France", True), ("Régions hors Île-de-France, France", True), ("hors IDF, France", True),
+                        ("Remote, not in office, France", True), ("Europe hors Suisse / France", True),
+                        ("hors Auch, France", True), ("Hors Lyon - France", True),
+                        ("Remote, not in Germany but in France", True), ("Remote, EU excluding Spain, France preferred", True)]:
         expect(f"place {place!r}", keep_place(place), want)
     print("selftest ok" if ok else "selftest FAILED")
     return 0 if ok else 1

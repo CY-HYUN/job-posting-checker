@@ -16,7 +16,9 @@
   "mode": "hybrid",
   "france_eligible": "n/a",
   "france_eligible_if_remote": "unclear",
-  "evidence": [],
+  "evidence": [
+   "[hybrid] Hybrid: 2 days a week in our Paris office."
+  ],
   "timezone": []
  },
  "contract": {

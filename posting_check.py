@@ -61,7 +61,7 @@ LANGUAGE_CUE = (r"speak|spoken|written|writ|oral|verbal|fluen|proficien|command|
                 r"|know|connaissance|skill|comp[ée]tence|francophone|\b(in|en) (french|fran[cç]ais)\b|clients? fran[cç]ais"
                 r"|\bfrench (meetings?|presentations?|documentation|writing|client|speaker)"
                 # the language as the subject: "French is a plus", "Français requis", "French: B2", "French (reading)"
-                r"|\b(french|fran[cç]ais)\s*(is\b|isn'?t\b|est\b|n'est\b|required|mandatory|preferred|needed|essential|compulsory|would"
+                r"|\b(french|fran[cç]ais)\s*(is\b|isn['’]?t\b|est\b|n'est\b|required|mandatory|preferred|needed|essential|compulsory|would"
                 r"|requis|obligatoire|exig|indispensable|souhait|appr[ée]ci|:|\(|/)")
 # "French degree", "Université française", "Formation en France": a French qualification, not a language
 # requirement unless the sentence also names the language skill.
@@ -72,15 +72,19 @@ LESSONS_OFFERED = r"\b(lessons?|classes?|cours|courses?)\b"
 # "French" as an adjective about something other than the language: "the French AI regulatory landscape".
 FRENCH_ADJECTIVE = (r"\bfrench\s+(?:ai|regulatory|regulation|market|law|legal|tech|company|companies|government|state"
                     r"|startup|ecosystem|customers?|banks?|insurers?|landscape|public|healthcare|industry|industrial"
-                    r"|territory|subsidiary|entity|offices?|teams?|labou?r|tax|riviera|alps|state-owned)\b")
+                    r"|territory|subsidiary|entity|offices?|teams?|labou?r|tax|riviera|alps|state-owned"
+                    r"|nationality|nationals?|citizens?|citizenship)\b")
+# "French is not optional", "isn't optional", "non-optional", "not an optional extra"
+NOT_OPTIONAL = r"(?:\bnot|n['’]t|\bnever|\bnon)[- ](?:\w+ ){0,2}optional\b"
 NOT_REQUIRED = [
     r"\bno french\b", r"\bwithout (speaking )?french\b", r"\bnon[- ]?francophone",
     r"\b(is ?n[o'’]t|not|aren['’]t|never)\b[^.]{0,15}\b(required|mandatory|necessary|needed|a requirement|a must)\b",
-    r"\bnot\s+a\s+must\b", r"(?<!\bnot )\boptional\b",
+    r"\bnot\s+a\s+must\b", r"^(?!.*" + NOT_OPTIONAL + r").*\boptional\b",
     # "La maîtrise parfaite du français n’est pas indispensable à votre arrivée" (Aneo, 2026-10-14)
     r"\b(pas|non)\b[^.]{0,20}\b(requise?s?|obligatoires?|n[ée]cessaires?|exig[ée]e?s?|indispensables?)\b",
     r"\bn'est pas\b[^.]{0,20}\b(requise?s?|obligatoires?|n[ée]cessaires?|exig[ée]e?s?)\b",
     r"\bno need (to speak|for)\b", r"\bdon'?t (need to )?speak french", r"pas besoin",
+    r"\b(?:(?:do(?:es)?|will)\s+not|don['’]?t|doesn['’]?t)\s+(?:need|have)\s+to\s+(?:speak|know|be\s+fluent)\b",
     r"\bpas une obligation\b", r"\bun confort\b",   # "Le français est un confort, pas une obligation" (2026-10-14)
 ]
 EITHER = [r"(french|fran[cç]ais)\s+(or|ou)\s+(english|anglais)", r"(english|anglais)\s+(or|ou)\s+(french|fran[cç]ais)"]
@@ -102,8 +106,12 @@ REQUIRED = [
     r"working language", r"langue de travail", FRENCH_CERT,
     # the work itself happens in French: meetings, documents, clients, the team
     r"\b(in|en) (french|fran[cç]ais)\b", r"clients? fran[cç]ais", r"\bfrench[- ]speaking\b",
-    r"\bfrench (meetings?|presentations?|documentation|writing|client)",
+    r"\bfrench (meetings?|presentations?|documentation|writing|client)", NOT_OPTIONAL,
 ]
+# REQUIRED also holds words that only describe ("native French colleagues", "learn to speak French"); beside a "not
+# required" only one of these is a second answer
+ASKED = (r"\b(?:required|mandatory|must|should|essential|compulsory|need(?:s|ed)?|expected|obligatoires?|exig\w*"
+         r"|indispensables?|requise?s?|n[ée]cessaires?|il faut|dev(?:ez|rez)|doi(?:t|vent))\b|" + NOT_OPTIONAL)
 ENGLISH_ENV = [
     r"english[- ]speaking (team|environment|company)", r"working language (is|:)\s*english", r"\bin english\b",
     r"international (team|environment)", r"[ée]quipe internationale", r"no french required", r"french isn'?t required",
@@ -132,6 +140,11 @@ def _label_clause(c: str) -> str:
     return "unclear"
 
 
+def names_french(s: str) -> bool:
+    # "the French AI regulatory landscape", "French nationality": an adjective, not the language
+    return bool(re.search(FRENCH_CERT, s) or re.search(FRENCH_WORD, re.sub(FRENCH_ADJECTIVE, " ", s, flags=I), I))
+
+
 def french_sentence(s: str) -> str | None:
     """Label one sentence, or None when it says nothing about the French language."""
     if not re.search(FRENCH_WORD, s, I) and not re.search(FRENCH_CERT, s):
@@ -142,13 +155,13 @@ def french_sentence(s: str) -> str | None:
         return None                                    # language lessons offered: a benefit
     if not re.search(LANGUAGE_CUE, s, I) and not re.search(FRENCH_CERT, s):
         return None                                    # "French company", "French market"
-    if not re.search(FRENCH_CERT, s) and not re.search(FRENCH_WORD, re.sub(FRENCH_ADJECTIVE, " ", s, flags=I), I):
-        return None                                    # every "French" is an adjective: "the French AI regulatory landscape"
+    if not names_french(s):
+        return None
     # Judge only the clause that names French: "French mandatory, Spanish is a plus" is a requirement.
     parts = clauses(s)
-    idx = [i for i, c in enumerate(parts) if re.search(FRENCH_WORD, c, I) or re.search(FRENCH_CERT, c)] or [0]
+    idx = [i for i, c in enumerate(parts) if names_french(c)] or [0]
     labels = [_label_clause(parts[i]) for i in idx]
-    if "required" in labels and "not_required" in labels:
+    if "not_required" in labels and any(lab == "required" and re.search(ASKED, parts[i], I) for i, lab in zip(idx, labels)):
         return "unclear"                                   # both answers in one sentence, as in check_french across sentences
     for lab in ("not_required", "required", "preferred"):
         if lab in labels:
@@ -261,7 +274,10 @@ ELIGIBLE_DENY = {
     # "New York, NY", "Austin, TX 78701": a city and a US state code (upper case only, so "in"/"or" stay words),
     # outside France like D9's countries; before this they fell to "unclear" (2026-10-22)
     "D12 location field ends with a city and a US state code (F)": GUARD + r".*,\s*(?-i:(?:AL|AK|AZ|AR|CA|CO|CT|DE|FL|GA|HI|ID|IL|IN|IA|KS|KY|LA|ME|MD|MA|MI|MN|MS|MO|MT|NE|NV|NH|NJ|NM|NY|NC|ND|OH|OK|OR|PA|RI|SC|SD|TN|TX|UT|VT|VA|WA|WV|WI|WY|DC))(?:\s+\d{5})?(?:\s*,\s*(?:usa?|united\s+states))?\s*$",
-    "D11 France excluded by name (F,T)": r"\b(?:except|excluding|excluded|excl\.?|not\s+in|other\s+than|sauf|hors|ausgenommen)\s*[^.;)]{0,40}?(?<![iî]le[- ]de[- ])\bfrance\b",
+    # France right after the word, or in a list that ends in "and France" or puts a country before it: "except Germany,
+    # France". Not the country after a town or an office ("hors Paris, France"), nor a region ("hors Île-de-France")
+    "D11 France excluded by name (F,T)": r"\b(?:except|excluding|excluded|excl\.?|not\s+in(?!\s+(?:the\s+|an?\s+)?office)|other\s+than|sauf|hors|ausgenommen)(?:(?:(?!\s[-–—]\s|\b(?:but|mais)\b)[^,/.;)]){0,40}?|[^.;)]{0,40}?(?:\b(?:and|or|et|ou)\s+|&\s*|\b(?:" + PX + r"|suisse|allemagne|espagne|italie|belgique|royaume-uni|pays-bas)(?:\s*,\s*|/)))(?<![iî]le[- ]de[- ])\bfrance\b(?!\s+(?:preferred|only)\b)|\bfrance\s+(?:is\s+)?(?:excluded|exclue|not\s+included)\b",
+    "D13 location field outside France (F)": r"^(?:\W|remote|fully|europe|eu|emea|worldwide|anywhere|only)*\b(?:outside(?:\s+of)?|no)\s+france\b",
 }
 ELIGIBLE_UNCLEAR = {
     "U1 bare remote location (F)": r"^\s*(?:100%\s+|fully\s+)?(?:remote|remoto|homeoffice|home\s+office|t[eé]l[eé]travail)\s*$",
@@ -289,13 +305,17 @@ FRANCE_PLACE = (r"\b(?:paris|france|[iî]le[- ]de[- ]france|lyon|lille|toulouse|
                 # the Paris area's business suburbs, written bare by company boards (25 of 32 were read as abroad,
                 # 2026-10-18 check)
                 r"|boulogne[- ]billancourt|issy[- ]les[- ]moulineaux|courbevoie|puteaux|nanterre|levallois[- ]perret|neuilly[- ]sur[- ]seine|clichy|saint[- ]ouen|saint[- ]denis|saint[- ]cloud|rueil[- ]malmaison|suresnes|montrouge|ch[aâ]tillon|malakoff|vanves|meudon|s[eè]vres|clamart|antony|le plessis[- ]robinson|ivry[- ]sur[- ]seine|vitry[- ]sur[- ]seine|montreuil|pantin|aubervilliers|noisy[- ]le[- ]grand|massy|palaiseau|orsay|gif[- ]sur[- ]yvette|les ulis|courtaboeuf|evry|[ée]vry|v[ée]lizy[- ]villacoublay|v[ée]lizy|guyancourt|[ée]lancourt|saint[- ]quentin[- ]en[- ]yvelines|versailles|saint[- ]germain[- ]en[- ]laye|rungis|cr[ée]teil|marne[- ]la[- ]vall[ée]e|cergy)\b")
-# In a posting's text "nice" is the town only when capitalised, and never in "Nice to have", "Nice people"
-NICE_THE_WORD = re.compile(r"\bnice\b|(?i:\bnice\W{1,3}(?:to|if)\b)|^\W*Nice\s+(?!(?:et|ou)\b)(?=[a-z])")
+# In a posting's text "nice" is the word in lower case (not after "à"), in "Nice to have" and "Nice if" (not after "in"),
+# and at the start of a line in "Nice: Rust", "Nice, but ...", "Nice Skills" and before a lower-case word that does not go
+# with a town ("Nice people", but "Nice et sa région", "Nice area"). Anywhere else it is the town
+NICE_THE_WORD = re.compile(r"(?<!\bà )\bnice\b|(?i:(?<!\bin )\bnice\W{1,3}(?:(?:to\W{1,3})?haves?\b|if\b))"
+                           r"|^\W*(?i:nice(?=:|,\s*(?:but|not|and)\b|\s+(?:skills?|extras?|qualifications?|requirements?|experience|people|perks)\b))"
+                           r"|^\W*(?i:nice)(?=\s+(?!(?:et|ou|en|est|ouest|nord|sud|centre|ville|cedex|pour|avec|dans|area|region)\b)[a-z])")
 # A capitalised town followed by its French département number names a place in France: "basé à
 # Vélizy-Villacoublay (78)", Indeed's "Courbevoie (92)" (Indeed 2026-10-04: two postings read as "place unclear").
 # Case-sensitive, so "une équipe de (12) personnes" is not a place.
 FRANCE_DEPT = re.compile(r"\b[A-ZÀ-Ý][\w'’-]*(?:[ -][A-ZÀ-Ý][\w'’-]*)*\s*\(\s*(?:0[1-9]|[1-8]\d|9[0-5]|2[AB]|97[1-6])\s*\)")
-FIELD_ONLY = {"D9 location field ends with a non-France place (F)", "D12 location field ends with a city and a US state code (F)", "U1 bare remote location (F)",
+FIELD_ONLY = {"D9 location field ends with a non-France place (F)", "D12 location field ends with a city and a US state code (F)", "D13 location field outside France (F)", "U1 bare remote location (F)",
               "U2 bare global location (F)", "A1 location field names a France-containing region (F)"}
 _ELIG = {k: re.compile(v, I) for d in (ELIGIBLE_DENY, ELIGIBLE_UNCLEAR, ELIGIBLE_ALLOW) for k, v in d.items()}
 # A location label at the start of a line, read to the end of that line ("Location: Remote (U.S. only)").
@@ -370,16 +390,25 @@ def check_remote(units: list[str], location: str, text: str = "", remote_board: 
     # eligibility verdict is the answer. For a hybrid or on-site role the question is where the office
     # is: in France it is fine ("n/a"); anywhere else, or unnamed, it is "unclear" (a Palo Alto on-site
     # role reached tier A before, 2026-09-27 review).
-    in_france = located_in_france or any(re.search(FRANCE_PLACE, u, I) or FRANCE_DEPT.search(u)
-                                         for u in [NICE_THE_WORD.sub(" ", s) for s in units] + [location])
+    def names_france(s):
+        return re.search(FRANCE_PLACE, s, I) or FRANCE_DEPT.search(s)
+
+    places = [s for s in units if names_france(NICE_THE_WORD.sub(" ", s))]
+    in_france = located_in_france or bool(places or names_france(location))
     if verdict == "no":
         shown = "no"
     elif mode in ("remote", "unknown"):
         shown = "yes" if verdict == "unclear" and in_france and mode == "unknown" else verdict
     else:
         shown = "n/a" if in_france else "unclear"
+    # the line that gave the mode, and the line that gave the place when neither that one nor a location field did; they
+    # come second, so a line that decides whether France is eligible stays first
+    mode_line = next((s for s in units if _any(REMOTE_MODE.get(mode, []), s)), "")
+    place_line = places[0] if places and mode_line not in places and not (located_in_france or names_france(location)) else ""
+    said = [f"[{tag}] {s[:160]}" for tag, s in ((mode, mode_line), ("place", place_line))
+            if s and not any(s[:160] in e for e in evidence)]
     return {"mode": mode, "france_eligible": shown, "france_eligible_if_remote": verdict,
-            "evidence": evidence[:6], "timezone": tz[:3]}
+            "evidence": evidence[:1] + said + evidence[1:6], "timezone": tz[:3]}
 
 
 # ---------------------------------------------------------------- contract
@@ -601,10 +630,20 @@ def check_salary(units: list[str], floor: float | None) -> dict:
 # "a[ñn]os": Spanish postings from the remote boards ("4+ años de experiencia", Logicalis Spain, 2026-10-08)
 YEARS = re.compile(r"(?<!\d)(\d{1,2})\s*\+?\s*(?:(?:-|–|to|à|ou|or)\s*\d{1,2}\s*\+?\s*)?(?:(?:or more|or above|ou plus)\s+)?"
                    r"(?:(?:overall|total|combined|relevant)\s+)?(?:years?|yrs|ans|ann[ée]es|a[ñn]os)", I)
-# A range cut before its low end is read: "3 - 5 years" (clauses() cuts at a spaced dash), "between 2 and 4 years". The
-# number before the dash is not a low end in "Bac +3 - 5 ans", "Master 2 - 5 ans" or "Python 3 - 5 years".
-YEARS_RANGE = re.compile(r"(?:\b(?:between|entre)\s+(\d{1,2})\s+(?:and|et)|(?<![\w+])(?<!\+ )(?<!master )(?<!python )(\d{1,2})\s*[-–—])"
-                         r"\s*(?=(\d{1,2})\s*\+?\s*(?:years?|yrs|ans|ann[ée]es|a[ñn]os)\b)", I)
+# Ranges whose low end YEARS does not see: "3 - 5 years" (clauses() cuts at a spaced dash), "between 2 and 4 years", "3 years
+# to 5 years". The number counts only where a range can start: it belongs to the word before it in "Bac +4/5 - 8 ans",
+# "Java 8 - 10 years", "Team of 5 - 8 years". The words come from the ranges of real postings, and a few like them (2026-12-24).
+_LOW_END = r"(\d{1,2})\s*(?:\+|years?|yrs|ans|ann[ée]es)?\s*"
+_HIGH_END = r"\s*(?=(\d{1,2})\s*\+?\s*(?:years?|yrs|ans|ann[ée]es|a[ñn]os)\b)"
+YEARS_RANGE = [
+    re.compile(r"(\b(?:between|entre)\s+)" + _LOW_END + r"(?:[-–—]|\b(?:to|à|and|et)\b)" + _HIGH_END, I),
+    re.compile(r"(^\W*|\bexp[ée]rience\s+|\bexp[ée]rience(?:\s+[^\W\d]+)?(?:\s+(?:of|de)\s+|\s*:\s*))" + _LOW_END
+               + r"(?:[-–—]|\b(?:to|à)\b)" + _HIGH_END, I),
+    re.compile(r"([:;(|·•●~]\s*|,\s+|\b(?:with|avec|have|avez|as|bring|for|from|least|moins|than|environ|around|approximately|about"
+               r"|(?:justifi|dispos)\w+\s+de|min(?:imum|\.)?(?:\s+(?:of|de))?)\s+)(\d{1,2})\s*\+?\s*[-–—]" + _HIGH_END, I),
+]
+# "1 - 5 years of experience" above "2 - Fluent English": the number counts the lines of a list
+LINE_NUMBER = re.compile(r"^(\d{1,2})\s*[-–—]\s+")
 # A careers site's filter, not an ask: "6 - 10 ans (41)", the option and its number of postings
 FILTER_OPTION = r"^\W*\d{1,2}\s*(?:-|–|à|to)\s*\d{1,2}\s*(?:years?|ans|ann[ée]es)\s*\(\d+\)\s*$"
 EXPERIENCE_CUE = r"experience|exp[ée]rience|experiencia|background|track record|professional"
@@ -661,6 +700,15 @@ PHD_REQUIRED = r"ph\.?\s?d\b|doctora"
 # 2026-09-29), unless a master's also does ("PhD or MSc in ...", "An MSc or PhD in ...")
 PHD_LINE = r"^\W*(?:an?\s+)?(?:ph\.?\s?d\.?|doctorat)\b"
 MASTER_OK = r"\b(?:m\.?sc|masters?|master['’]s|m2|bac\s*\+\s*5|engineering degree|dipl[oô]me d['’]ing[ée]nieur)\b"
+# "PhD is not required", "PhD in physics (not required)", "Doctorat : pas obligatoire": the negation comes right after the
+# degree and its field. In "PhD in physics (French not required)" it is about something else
+_FIELD = (r"(?:\s+(?!(?:with|where|who|but|mais|is|are|isn|n|not|no|non|pas|required|mandatory|essential|expected|needed|requis"
+          r"|exig[ée]|obligatoire|french|fran[cç]ais|english|anglais|exp[ée]rience)\b)(?:&|\w[\w&/'-]*)){1,6}?")
+PHD_NOT_ASKED = (r"^\W*(?:an?\s+)?(?:ph\.?\s?d\.?|doctorat)(?:[\s-](?:degree|level))?"
+                 r"(?:\s+(?:in|en)" + _FIELD + r"(?:(?:," + _FIELD + r")+\s+(?:(?:related|similar)\s+(?:field|discipline)s?|domaine\s+\w+))?)?"
+                 r"(?:\s*[,(:–—-])?\s*(?:(?:is|would|will)\s+(?:\w+ly\s+|also\s+)?)?(?:(?:isn['’]?t|n['’]est\s+pas|not|non|pas)\b(?!\W?negotiable)[^.,;()]{0,15}"
+                 r"\b(?:required|mandatory|necessary|needed|requirement|must|requis|obligatoire|n[ée]cessaire|exig[ée])\b"
+                 r"|optional\b(?!\s+(?!for\b)\w))")
 # "PhD or equivalent research experience", "(or equivalent experience)": experience stands in for the degree
 # "Doctorat (ou niveau équivalent)" (Institut Curie, 2026-10-14) names a level, not only the degree
 # "4–6 years (or a strong recent graduate…)" (Aline), "5-6 years for senior levels" (Harmattan): not the ask
@@ -741,9 +789,14 @@ BLOCKERS = [
 ]
 
 
-def low_end(m: re.Match) -> str:
-    low = m.group(1) or m.group(2)
-    return f"{low}-" if int(low) < int(m.group(3)) <= 20 else m.group(0)   # 20: the most years read as an ask below
+def low_ends(s: str, list_numbers: set[int]) -> str:
+    # "3 - 5 years" becomes "3-5 years", which clauses() keeps whole and YEARS reads as 3
+    m = LINE_NUMBER.match(s)
+    if m and {int(m[1]) - 1, int(m[1]) + 1} & list_numbers:
+        s = s[m.end():]
+    for pattern in YEARS_RANGE:                             # 20: the most years read as an ask below
+        s = pattern.sub(lambda m: f"{m[1]}{m[2]}-" if int(m[2]) < int(m[3]) <= 20 else m[0], s)
+    return s
 
 
 def check_seniority(units: list[str], title: str) -> dict:
@@ -751,6 +804,7 @@ def check_seniority(units: list[str], title: str) -> dict:
     of software development, 2+ with React" asks for four (live posting, 2026-09-27)."""
     years, in_nice, nice_units = [], False, set()
     units = [SPELLED_YEARS.sub(lambda m: NUM_WORDS[m.group(1).lower()] + " ", s) for s in join_fields(units)]
+    list_numbers = {int(m[1]) for s in units if (m := LINE_NUMBER.match(s)) and not YEARS.match(s, m.end())}
     for s in units:
         if re.search(SECTION_NICE, s, I):
             in_nice = True
@@ -765,7 +819,7 @@ def check_seniority(units: list[str], title: str) -> dict:
             continue
         if re.search(SPEAKS_FOR_COMPANY, s, I) and not (re.search(SPEAKS_TO_CANDIDATE, s, I) or re.search(WE_ASK, s, I)):
             continue                    # "With 15 years of experience in fintech, we serve 3M users."
-        for c in clauses(YEARS_RANGE.sub(low_end, s)):
+        for c in clauses(low_ends(s, list_numbers)):
             # the experience word (or an ask) must sit in the clause with the years: "trusted us for 10 years; you bring experience"
             if (re.search(NICE_TO_HAVE, c, I) or re.search(COMPANY_HISTORY, c, I) or re.search(YEARS_OR_GRADUATE, c, I)
                     or (re.search(YEARS_OF_THINGS, c, I) and not re.search(EXPERIENCE_CUE, c, I))
@@ -785,7 +839,8 @@ def check_seniority(units: list[str], title: str) -> dict:
     phd = [s for s in units if re.search(PHD_REQUIRED, s, I) and re.search(r"required|must|mandatory|obligatoire|exig|requis", s, I)
            and not re.search(r"or equivalent|ou [ée]quivalent|preferred|plus|advantage|ideally|souhait|" + NEGATED, s, I)]
     phd += [s for s in units if re.search(PHD_LINE, s, I) and not re.search(MASTER_OK, s, I) and s not in nice_units
-            and not _any(NOT_REQUIRED, clauses(s)[0]) and not re.search(NICE_TO_HAVE, s, I) and not re.search(EQUIVALENT, s, I) and s not in phd]
+            and not re.search(NICE_TO_HAVE, s, I) and not re.search(EQUIVALENT, s, I) and s not in phd]
+    phd = [s for s in phd if not re.search(PHD_NOT_ASKED, s, I)]
     if phd:
         flags.append("PhD required")
     record = [s for s in units if re.search(RESEARCH_RECORD, s, I) and s not in nice_units
