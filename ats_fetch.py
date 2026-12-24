@@ -364,7 +364,7 @@ def keep_title(title: str, senior_ok: bool = True) -> bool:
 
 # "Remote (Europe, except France)": a region, then France left out by name. "Hors Paris, France" and "hors Île-de-France" are
 # in France, and so is a town with "missions hors France"
-WITHOUT_FRANCE = re.compile(r"\b(?:europe|eu|emea|worldwide)\b[\s,(–—-]*(?:except|excluding|excl\.|sauf|hors)\s+france\s*(?=[),;/]|$)", re.I)
+WITHOUT_FRANCE = re.compile(r"\b(?:europe|eu|emea|worldwide)\b[\s,(–—-]*(?:except|excluding|excl\.|(?:but\s+)?not|outside(?:\s+of)?|sauf|hors)\s+france\s*(?=[),;/]|$)", re.I)
 
 
 def keep_place(location: str) -> bool:
@@ -668,7 +668,8 @@ def selftest() -> int:
                         ("US, CA, Santa Clara; US, CA, Remote, United States of America", False), ("Germany, Remote", False),
                         ("Issy-les-Moulineaux, FR", True), ("London, GB; FR", True), ("Frankfurt", False),
                         # France left out by name (2026-12-24)
-                        ("Remote (Europe, except France)", False), ("Télétravail Europe hors France", False),
+                        ("Remote (Europe, except France)", False), ("EMEA outside France", False), ("Remote (Europe, not France)", False),
+                        ("Télétravail Europe hors France", False),
                         ("Paris; Remote (Europe, except France)", True), ("Paris or Remote (Europe, except France)", True),
                         ("Europe (hors France d'outre-mer)", True),
                         # the word is about something else: a town, a region, an office, another country

@@ -101,7 +101,7 @@ python posting_check.py one.txt --title "<title printed above>" --location "<loc
 ## Tests
 
 ```bash
-python tests/test_posting_check.py   # 703/703 cases pass
+python tests/test_posting_check.py   # 711/711 cases pass
 python tests/test_ats_fetch.py       # selftest ok
 ```
 

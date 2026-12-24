@@ -669,8 +669,14 @@ MISREAD = [  # (text, location, section, field, expected)
         "Fluent French is required in Paris and in London you do not need to speak French.",
         "Fluent French is required and you don't need to know our tools yet.", "You do not need to know our stack: we need fluent French.",
         "Fluent French is required and you do not need to be fluent in English.", "Fluent French is required and a PhD isn’t necessary.",
+        "Fluent French is required and a PhD isn't necessary.", "Fluent French is required and a degree is not required.",
+        "Fluent French is required and degrees aren't necessary.",
         "You do not need to be fluent in French, but B1 French is required.", "You do not need to speak French perfectly, B2 French is required.",
         "You do not need to speak French to apply, but clients expect B2 French.")],
+    # and the refusal that is about French too stays one clause
+    *[(text, "", "french", "verdict", N) for text in (
+        "Fluency in French and English is not necessary.", "Proficiency in French and other European languages is not required.",
+        "Fluent French and English is not a must.", "Being fluent in French and living in Paris is not required.", "French isn’t required.")],
     # a PhD that is not asked: the refusal stands right after the degree
     *[(text, "", "seniority", "flags", []) for text in (
         "PhD is not required.", "A PhD isn’t required.", "PhD isn't needed.", "PhD not necessary, experience counts.", "PhD is not a requirement.",

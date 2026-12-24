@@ -41,6 +41,9 @@ def sentences(text: str) -> list[str]:
 
 def clauses(sentence: str) -> list[str]:
     """A sentence cut where one requirement ends and another begins: "French required, a PhD is not"."""
+    # "French is required and a PhD is not" is two, "fluency in French and English is not required" one: cut only behind a finished demand
+    sentence = re.sub(r"(\b(?:is|are|required|mandatory|compulsory|essential|you\s+speak)\b[^,;]{0,120}?)\band\b"
+                      r"(?=\s+(?!(?:fluent\s+)?french\b)[^,;]{2,60}?\s(?:is|are)(?:n['’]t|\s+not)\b)", r"\1;", sentence, flags=I)
     # "a plus but not required" stays one clause: the elliptical "not required" is about the same thing
     # not at ":" either: "Langue de travail : français" is one requirement
     return [c.strip() for c in re.split(r"[,;]|\s[-–]\s|\bbut\b(?!\s+(?:not|never)\b)|\bmais\b(?!\s+(?:pas|non)\b)"
@@ -61,7 +64,7 @@ LANGUAGE_CUE = (r"speak|spoken|written|writ|oral|verbal|fluen|proficien|command|
                 r"|know|connaissance|skill|comp[ée]tence|francophone|\b(in|en) (french|fran[cç]ais)\b|clients? fran[cç]ais"
                 r"|\bfrench (meetings?|presentations?|documentation|writing|client|speaker)"
                 # the language as the subject: "French is a plus", "Français requis", "French: B2", "French (reading)"
-                r"|\b(french|fran[cç]ais)\s*(is\b|isn'?t\b|isn’t (?:an )?optional|est\b|n'est\b|required|mandatory|preferred|needed|essential|compulsory|would"
+                r"|\b(french|fran[cç]ais)\s*(is\b|isn'?t\b|isn’t (?:(?:an )?optional|required|necessary|needed|mandatory)|est\b|n'est\b|required|mandatory|preferred|needed|essential|compulsory|would"
                 r"|requis|obligatoire|exig|indispensable|souhait|appr[ée]ci|:|\(|/)")
 # "French degree", "Université française", "Formation en France": a French qualification, not a language
 # requirement unless the sentence also names the language skill.
@@ -75,7 +78,7 @@ FRENCH_ADJECTIVE = (r"\bfrench\s+(?:ai|regulatory|regulation|market|law|legal|te
                     r"|territory|subsidiary|entity|offices?|teams?|labou?r|tax|riviera|alps|state-owned)\b")
 NOT_REQUIRED = [
     r"\bno french\b", r"\bwithout (speaking )?french\b", r"\bnon[- ]?francophone",
-    r"\b(is ?n[o']t|not|isn't|aren't|never)\b[^.]{0,15}\b(required|mandatory|necessary|needed|a requirement|a must)\b",
+    r"\b(is ?n[o'’]t|not|aren['’]t|never)\b[^.]{0,15}\b(required|mandatory|necessary|needed|a requirement|a must)\b",
     r"\bnot\s+a\s+must\b", r"\boptional\b",
     # "La maîtrise parfaite du français n’est pas indispensable à votre arrivée" (Aneo, 2026-10-14)
     r"\b(pas|non)\b[^.]{0,20}\b(requise?s?|obligatoires?|n[ée]cessaires?|exig[ée]e?s?|indispensables?)\b",
