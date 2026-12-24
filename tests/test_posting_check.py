@@ -437,6 +437,10 @@ REVIEW_SALARY = [  # (text, expected (min, max, vs_floor)) against an example fl
     ("Rémunération : 3 500 € bruts mensuels", (42000, 42000, "above")),
     ("Rémunération mensuelle brute de 3 500 €", (42000, 42000, "above")),
     ("Salary: 3 500 €/mo gross", (42000, 42000, "above")),
+    ("Salary: €4,000/month", (48000, 48000, "above")),       # the slash right after the digits, 2026-12-24: read as a year's pay
+    ("Salary: €3,500-4,000/month", (42000, 48000, "above")),
+    ("Salary: 4,000 EUR/month gross", (48000, 48000, "above")),
+    ("Salary: €48,000/year, 2 days/month on site", (48000, 48000, "above")),
     ("Salary: €4,000 p.m. gross", (48000, 48000, "above")),
     ("Fully remote. Salary: $40,000 per year.", (None, None, "other_currency")),
 ]
@@ -595,6 +599,51 @@ FRENCH_POSTING_TIER = [
 ]
 
 
+# Lines read the wrong way round until 2026-12-24 (a word that is also a town, a negation, a range, a place left out),
+# with the controls each rule must leave alone
+MISREAD = [  # (text, location, section, field, expected)
+    # "Nice to have" is not the town, so a country the rules do not know stays a question
+    ("Nice to have\nPython", "Nepal", "remote", "france_eligible", U),
+    ("NICE TO HAVE:\n- Vector databases", "Nepal", "remote", "france_eligible", U),
+    ("Bonus / Nice-to-haves: Rust", "Nepal", "remote", "france_eligible", U),
+    ("It would be nice if you know Rust.", "Nepal", "remote", "france_eligible", U),
+    ("Nice people and a nice office.", "Nepal", "remote", "france_eligible", U),
+    ("Our lab is in Nice.", "", "remote", "france_eligible", "yes"),
+    ("Poste basé à Nice, en CDI.", "", "remote", "france_eligible", "yes"),
+    ("Lieu : NICE", "", "remote", "france_eligible", "yes"),
+    ("We build models for insurers.", "Nice", "remote", "france_eligible", "yes"),
+    # both answers in one sentence is the same question as in two
+    ("French is not required, but French is mandatory.", "", "french", "verdict", U),
+    ("Le français n'est pas obligatoire, mais un niveau B2 en français est requis pour les clients.", "", "french", "verdict", U),
+    ("French is not required, but fluent French is a plus.", "", "french", "verdict", N),
+    ("French is not optional.", "", "french", "verdict", U),
+    ("PhD is not required.", "", "seniority", "flags", []),
+    ("A PhD isn’t required.", "", "seniority", "flags", []),
+    ("PhD not necessary, experience counts.", "", "seniority", "flags", []),
+    ("Doctorat non requis.", "", "seniority", "flags", []),
+    ("PhD required, not optional.", "", "seniority", "flags", ["PhD required"]),
+    ("PhD required, no exceptions.", "", "seniority", "flags", ["PhD required"]),
+    ("PhD in machine learning, French not required.", "", "seniority", "flags", ["PhD required"]),
+    # the low end of a range is the ask, however the range is written
+    ("3 - 5 years of experience.", "", "seniority", "min_years", 3),
+    ("3 – 5 years building ML systems.", "", "seniority", "min_years", 3),
+    ("3 — 5 years of experience.", "", "seniority", "min_years", 3),
+    ("Between 2 and 4 years of experience in data science.", "", "seniority", "min_years", 2),
+    ("Entre 3 et 5 ans d'expérience.", "", "seniority", "min_years", 3),
+    ("Bac +5 - 3 ans d'expérience minimum.", "", "seniority", "min_years", 3),
+    ("Bac +3 - 5 ans d'expérience.", "", "seniority", "min_years", 5),
+    ("Bac +5 et 3 ans d'expérience.", "", "seniority", "min_years", 3),
+    ("Master 2 - 5 ans d'expérience.", "", "seniority", "min_years", 5),
+    ("Python 3 - 5 years of experience.", "", "seniority", "min_years", 5),
+    ("Entre 18 et 25 ans, première expérience appréciée.", "", "seniority", "min_years", None),
+    # a careers site's experience filter, each option with its number of postings, asks nothing
+    ("0 - 2 ans (12)\n3 - 5 ans (30)\n6 - 10 ans (41)", "", "seniority", "min_years", None),
+    # a region of France left out is not France left out
+    ("Fully remote role.", "Remote (Europe, except France)", "remote", "france_eligible", "no"),
+    ("Fully remote role.", "Télétravail (hors Île-de-France)", "remote", "france_eligible", "yes"),
+]
+
+
 def run() -> int:
     bad = total = 0
 
@@ -745,11 +794,15 @@ def run() -> int:
     for text, want in FRENCH_POSTING_TIER:
         expect(f"french posting tier: {text[:50]}", pc.check(text)["suggested"]["tier"], want)
 
+    for text, loc, section, field, want in MISREAD:
+        expect(f"misread/2026-12-24: {text[:50]} @ {loc}", pc.check(text, location=loc)[section][field], want)
+
     # an older one of the same name never ran, and its cases read as passing
     import ast
     names = [t.id for node in ast.parse(Path(__file__).read_text(encoding="utf-8")).body if isinstance(node, ast.Assign)
              for t in node.targets if isinstance(t, ast.Name)]
-    expect("no case list defined twice", sorted({n for n in names if names.count(n) > 1}), [])
+    twice = sorted({n for n in names if names.count(n) > 1})
+    assert not twice, f"case list defined twice: {twice}"      # about this file, so not one of the labelled cases
 
     print(f"{total - bad}/{total} cases pass")
     return 1 if bad else 0

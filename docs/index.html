@@ -149,7 +149,7 @@
     <h1>Can someone living in France take this job?</h1>
     <p class="lede">Paste a job posting. The checker reads it for the five things that decide it (French, place and remote scope, contract, salary, years) and shows the sentence behind every answer, highlighted in the posting.</p>
     <ul class="facts">
-      <li><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6L9 17l-5-5"/></svg>Rule-based, pinned by 520 labelled test cases, most from real postings</li>
+      <li><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6L9 17l-5-5"/></svg>Rule-based, pinned by 557 labelled test cases: lines from real postings, and lines written to break the rules</li>
       <li><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6L9 17l-5-5"/></svg>Reads French and English postings</li>
       <li><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6L9 17l-5-5"/></svg>Runs in your browser; the posting never leaves this page</li>
     </ul>
@@ -205,8 +205,8 @@
 <script src="https://cdn.jsdelivr.net/pyodide/v0.26.4/full/pyodide.js"></script>
 <script>
 const RAW = "https://raw.githubusercontent.com/CY-HYUN/job-posting-checker/main/";
-// ?src= loads the checker from another URL, for testing a local copy before it is pushed
-const SRC = new URLSearchParams(location.search).get("src") || RAW + "posting_check.py";
+// Served from the repository root on localhost, the page loads the copy beside docs/, to test it before it is pushed
+const SRC = location.hostname === "localhost" ? "../posting_check.py" : RAW + "posting_check.py";
 const EXAMPLES = {
   en: { title: "Machine Learning Engineer - NLP", loc: "Paris, France", file: "examples/posting.txt" },
   fr: { title: "Ingénieur Machine Learning (H/F)", loc: "Lyon", text:

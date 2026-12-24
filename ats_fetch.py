@@ -84,8 +84,8 @@ def read_url(req: urllib.request.Request) -> str:
         except (OSError, http.client.HTTPException) as e:
             if attempt == 2 or (isinstance(e, urllib.error.HTTPError) and e.code < 500 and e.code != 429):
                 raise
-            # a 429 is retried only when it asks for a short wait: Workable asked for 83,988 s on 2026-09-29, and
-            # asking again 3 s later only extends a ban like that
+            # a 429 that asks for more than 10 s, or until a date, is not retried: Workable asked for 83,988 s on
+            # 2026-09-29, and asking again 3 s later only extends a ban like that. One that names no wait is, after 3 s
             wait = (e.headers.get("Retry-After") or "").strip() if isinstance(e, urllib.error.HTTPError) and e.headers else ""
             if isinstance(e, urllib.error.HTTPError) and e.code == 429 and wait and not (wait.isdigit() and int(wait) <= 10):
                 raise
@@ -370,6 +370,8 @@ def keep_place(location: str) -> bool:
         return True
     for p in parts:
         label, hits = eligibility(p, True)
+        if any(h.startswith("D11 ") for h in hits):
+            continue                    # "Remote (Europe, except France)" names France to leave it out
         # "Paris, FR": Teamtailor writes the country as its ISO code, and a suburb name alone is in no list
         if re.search(FRANCE_PLACE, p, re.I) or re.search(r"(?:^|,\s*)FR\s*$", p) or label == "allow" or (label == "unclear" and hits):
             return True
@@ -513,6 +515,15 @@ def selftest() -> int:
                 second = main([csv_in, "--out", out, "--blocks", blocks])      # the next run does not ask
             expect("main writes the refusal, then skips the board", (first, second, asked, list(refusals(
                 blocks, dt.datetime.now(dt.timezone.utc)))), (1, 0, ["huggingface"], ["workable"]))
+            for name, answer, want in (("a run that read no board keeps the last leads", refuse, (1, "last run\n")),
+                                       ("a board read with nothing to keep empties them", lambda *a: [], (0, ""))):
+                globals()["fetch"] = answer
+                with open(out, "w", encoding="utf-8") as f:
+                    f.write("last run\n")
+                with contextlib.redirect_stdout(io.StringIO()):
+                    code = main([csv_in, "--out", out])
+                with open(out, encoding="utf-8") as f:
+                    expect(name, (code, f.read()), want)
     finally:
         globals()["fetch"] = real
     expect("a row with no ats fails alone", short_row[1][0][-1].startswith("FAILED"), True)
@@ -555,7 +566,7 @@ def selftest() -> int:
                                    ("a dropped connection is tried again", [http.client.RemoteDisconnected("x")], (2, "ok")),
                                    ("a reset connection is tried again", [ConnectionResetError("x")], (2, "ok")),
                                    ("an SSL error in the read is tried again", [ssl.SSLError("x")], (2, "ok")),
-                                   ("a 429 is tried again", [http_error(429)], (2, "ok")),
+                                   ("a 429 that names no wait is tried again", [http_error(429)], (2, "ok")),
                                    ("a 429 asking 2 s is tried again", [http_error(429, "2")], (2, "ok")),
                                    ("a 429 asking a day is not", [http_error(429, "83988")], (1, "HTTPError")),
                                    ("a 429 with a date is not", [http_error(429, "Wed, 30 Sep 2026 12:00:00 GMT")], (1, "HTTPError")),
@@ -589,7 +600,8 @@ def selftest() -> int:
         for keep_all, want in ((False, {"locationCountry": ["fr"]}), (True, {})):
             sent.clear()
             fetch({"company": "W", "ats": "workday", "slug": "w", "site": "wd3/S"}, keep_all=keep_all)
-            expect(f"workday facets with keep_all={keep_all}", sent[-1], want)
+            # the first request only reads which filters the board has; --all does not ask it
+            expect(f"workday facets with keep_all={keep_all}", sent[0 if keep_all else 1:], [want] * len(WORKDAY_QUERIES))
     finally:
         globals()["robots_txt"], globals()["get_json"] = real_robots, real_get
     err = io.StringIO()
@@ -644,7 +656,10 @@ def selftest() -> int:
                         ("Remote (Europe)", True), ("London / Remote EU", True), ("New York, US", False),
                         ("Barcelona, Spain", False), ("Palo Alto; New York; San Francisco", False), ("Hybrid London", False),
                         ("US, CA, Santa Clara; US, CA, Remote, United States of America", False), ("Germany, Remote", False),
-                        ("Issy-les-Moulineaux, FR", True), ("London, GB; FR", True), ("Frankfurt", False)]:
+                        ("Issy-les-Moulineaux, FR", True), ("London, GB; FR", True), ("Frankfurt", False),
+                        # France left out by name; a region of it left out is still France (2026-12-24)
+                        ("Remote (Europe, except France)", False), ("Paris; Remote (Europe, except France)", True),
+                        ("Télétravail (hors Île-de-France)", True), ("Toulouse or Berlin, Germany", True)]:
         expect(f"place {place!r}", keep_place(place), want)
     print("selftest ok" if ok else "selftest FAILED")
     return 0 if ok else 1
@@ -669,15 +684,17 @@ def main(argv: list[str]) -> int:
     with open(a.targets, encoding="utf-8") as f:
         targets = [r for r in csv.DictReader(f) if r.get("company") and not r["company"].startswith("#")]
     leads, report = run(targets, a.all, not a.drop_senior, tuple(x.lower() for x in a.skip_ats), held, refused)
-    with open(a.out, "w", encoding="utf-8") as f:
-        for x in leads:
-            f.write(json.dumps(x, ensure_ascii=False) + "\n")
+    unread = all(r[-1] for r in report) and os.path.exists(a.out)
+    if not unread:                      # every board failed or was skipped: the last run's leads stay
+        with open(a.out, "w", encoding="utf-8") as f:
+            for x in leads:
+                f.write(json.dumps(x, ensure_ascii=False) + "\n")
     failed = [r for r in report if r[-1].startswith("FAILED")]
     skipped = [r for r in report if r[-1].startswith("SKIPPED")]
     for company, ats, got, kept, abroad, err in report:
         print(f"{company:28} {ats:11} " + (err if err else f"{got:4} seen, {kept:3} kept, {abroad:3} placed abroad"))
     print(f"{len(leads)} leads from {len(targets) - len(failed) - len(skipped)}/{len(targets)} targets "
-          f"({len(skipped)} skipped, {len(failed)} failed) -> {a.out}")
+          f"({len(skipped)} skipped, {len(failed)} failed) -> {a.out}" + (" (no board read, left as it was)" if unread else ""))
     wrote = keep_refusals(a.blocks, refused, now) if a.blocks else {}
     for ats, wait in refused.items():
         print(f"{ats} refused this machine (Retry-After {wait!r}): " + (f"skipped until {wrote[ats]}, kept in {a.blocks}"
