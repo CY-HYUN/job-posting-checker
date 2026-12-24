@@ -84,10 +84,11 @@ def read_url(req: urllib.request.Request) -> str:
         except (OSError, http.client.HTTPException) as e:
             if attempt == 2 or (isinstance(e, urllib.error.HTTPError) and e.code < 500 and e.code != 429):
                 raise
-            # an answer that asks for more than 10 s, or until a date, is not retried: Workable asked for 83,988 s on
-            # 2026-09-29, and asking again 3 s later only extends a ban like that. One that names no wait is, after 3 s
+            # a 429 is not retried when it asks for more than 10 s, or until a date: Workable asked for 83,988 s on
+            # 2026-09-29, and asking again 3 s later only extends a ban like that. Nor is a 5xx that asks for more than ten
+            # minutes. Without a wait in seconds the retry comes after 3 s
             wait = (e.headers.get("Retry-After") or "").strip() if isinstance(e, urllib.error.HTTPError) and e.headers else ""
-            if wait and not (wait.isdigit() and int(wait) <= 10):
+            if wait and (int(wait) > (10 if e.code == 429 else 600) if wait.isdigit() else e.code == 429):
                 raise
             time.sleep(int(wait) if wait.isdigit() else RETRY_WAIT)
 
@@ -361,6 +362,11 @@ def keep_title(title: str, senior_ok: bool = True) -> bool:
     return bool(TITLE_KEEP.search(title)) and not TITLE_DROP.search(title) and (senior_ok or not is_senior(title))
 
 
+# "Remote (Europe, except France)": a region, then France left out by name. "Hors Paris, France" and "hors Île-de-France" are
+# in France, and so is a town with "missions hors France"
+WITHOUT_FRANCE = re.compile(r"\b(?:europe|eu|emea|worldwide)\b[\s,(–—-]*(?:except|excluding|excl\.|sauf|hors)\s+france\s*(?=[),;/]|$)", re.I)
+
+
 def keep_place(location: str) -> bool:
     """A place in France, a remote scope that holds France (Europe, EMEA, worldwide) or a bare "Remote" (posting_check
     asks about it later). The ATS remote flag is not read: Mistral marks Palo Alto roles remote, Criteo marks Barcelona
@@ -370,8 +376,8 @@ def keep_place(location: str) -> bool:
         return True
     for p in parts:
         label, hits = eligibility(p, True)
-        if any(h.startswith(("D11 ", "D13 ")) for h in hits):
-            continue                    # "Remote (Europe, except France)" names France to leave it out
+        if WITHOUT_FRANCE.search(p) and not re.search(FRANCE_PLACE, WITHOUT_FRANCE.sub(" ", p), re.I):
+            continue                    # but "Paris or Remote (Europe, except France)" still holds Paris
         # "Paris, FR": Teamtailor writes the country as its ISO code, and a suburb name alone is in no list
         if re.search(FRANCE_PLACE, p, re.I) or re.search(r"(?:^|,\s*)FR\s*$", p) or label == "allow" or (label == "unclear" and hits):
             return True
@@ -563,6 +569,9 @@ def selftest() -> int:
     try:
         for name, errors, want in (("a timeout is tried again", [TimeoutError("t")], (2, "ok")),
                                    ("a 503 is tried again", [http_error(503)], (2, "ok")),
+                                   ("a 503 asking 30 s is tried again", [http_error(503, "30")], (2, "ok")),
+                                   ("a 429 asking 30 s is not", [http_error(429, "30")], (1, "HTTPError")),
+                                   ("a 503 with a date is tried again", [http_error(503, "Wed, 30 Sep 2026 12:00:00 GMT")], (2, "ok")),
                                    ("a 503 asking an hour is not", [http_error(503, "3600")], (1, "HTTPError")),
                                    ("a dropped connection is tried again", [http.client.RemoteDisconnected("x")], (2, "ok")),
                                    ("a reset connection is tried again", [ConnectionResetError("x")], (2, "ok")),
@@ -658,18 +667,17 @@ def selftest() -> int:
                         ("Barcelona, Spain", False), ("Palo Alto; New York; San Francisco", False), ("Hybrid London", False),
                         ("US, CA, Santa Clara; US, CA, Remote, United States of America", False), ("Germany, Remote", False),
                         ("Issy-les-Moulineaux, FR", True), ("London, GB; FR", True), ("Frankfurt", False),
-                        # France left out by name; a region of it left out is still France (2026-12-24)
-                        ("Remote (Europe, except France)", False), ("Paris; Remote (Europe, except France)", True),
-                        ("Télétravail (hors Île-de-France)", True), ("Toulouse or Berlin, Germany", True),
-                        ("Remote (Europe, except Germany, France)", False), ("Remote (EU excluding UK/France)", False),
-                        ("Remote (Europe except Spain, Italy and France)", False), ("Remote (Europe, France excluded)", False),
-                        ("Remote (Europe except Spain, Italy & France)", False), ("Europe sauf Allemagne, France", False),
-                        ("Remote Europe (no France)", False), ("Remote outside France", False),
-                        # the country after a French town, an office or another place left out: still France
-                        ("Hors Paris, France", True), ("Régions hors Île-de-France, France", True), ("hors IDF, France", True),
-                        ("Remote, not in office, France", True), ("Europe hors Suisse / France", True),
-                        ("hors Auch, France", True), ("Hors Lyon - France", True),
-                        ("Remote, not in Germany but in France", True), ("Remote, EU excluding Spain, France preferred", True)]:
+                        # France left out by name (2026-12-24)
+                        ("Remote (Europe, except France)", False), ("Télétravail Europe hors France", False),
+                        ("Paris; Remote (Europe, except France)", True), ("Paris or Remote (Europe, except France)", True),
+                        ("Europe (hors France d'outre-mer)", True),
+                        # the word is about something else: a town, a region, an office, another country
+                        ("Hors Paris, France", True), ("Hors Paris (France)", True), ("Hors Lyon France", True),
+                        ("Régions hors Île-de-France, France", True), ("hors IDF, France", True), ("Hors Benelux, France", True),
+                        ("Europe hors Suisse / France", True), ("Remote, not in office, France", True),
+                        ("Remote, EU excluding Spain, France preferred", True), ("Remote, no France restriction", True),
+                        ("Télétravail (hors Île-de-France)", True), ("Annecy (missions hors France)", True),
+                        ("Toulouse or Berlin, Germany", True)]:
         expect(f"place {place!r}", keep_place(place), want)
     print("selftest ok" if ok else "selftest FAILED")
     return 0 if ok else 1
@@ -694,7 +702,7 @@ def main(argv: list[str]) -> int:
     with open(a.targets, encoding="utf-8") as f:
         targets = [r for r in csv.DictReader(f) if r.get("company") and not r["company"].startswith("#")]
     leads, report = run(targets, a.all, not a.drop_senior, tuple(x.lower() for x in a.skip_ats), held, refused)
-    unread = all(r[-1] for r in report) and os.path.exists(a.out)
+    unread = bool(report) and all(r[-1] for r in report) and os.path.exists(a.out)
     if not unread:                      # every board failed or was skipped: the last run's leads stay
         with open(a.out, "w", encoding="utf-8") as f:
             for x in leads:

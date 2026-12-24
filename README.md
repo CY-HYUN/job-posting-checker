@@ -6,7 +6,7 @@
 
 Reads a job posting and tells you, with the exact sentence behind each answer, whether you can take the job from France: is French required, is the role remote and open to someone living in France, what contract it is, whether the salary clears your floor, and how many years of experience it really asks for. A second script pulls open postings straight from companies' public careers APIs.
 
-Built for people job hunting in France who do not read French well. Postings here mix French and English ("Français courant", "French is a plus", "CDD de 18 mois", "3 500 € bruts mensuels"), and keyword search gets them wrong: "French company" is not a language rule, "apprentissage" is machine learning, "5+ years is a plus" is not an ask. The rules were written against real posting lines, and **697 labelled cases** in `tests/` pin them.
+Built for people job hunting in France who do not read French well. Postings here mix French and English ("Français courant", "French is a plus", "CDD de 18 mois", "3 500 € bruts mensuels"), and keyword search gets them wrong: "French company" is not a language rule, "apprentissage" is machine learning, "5+ years is a plus" is not an ask. The rules were written against real posting lines, and **703 labelled cases** in `tests/` pin them.
 
 Python 3.10+ (tested on 3.12), standard library only. No API keys.
 
@@ -86,7 +86,7 @@ A posting under 200 characters (a failed fetch, a JavaScript-only page) exits wi
 
 - By default it keeps AI/ML/data titles, drops internships, apprenticeships and PhD offers, and keeps a posting only when its place is in France or a remote scope that includes France. `--all` keeps everything; `--drop-senior` also drops senior, lead and manager titles.
 - **Workday** is a careers page's own back end, not a published feed, so the script reads the site's `robots.txt` first (longest-match rule, RFC 9309) and skips a site that disallows it.
-- **Rate limits**: one retry for a timeout, a dropped connection, a 5xx or a 429, after the wait the server asks for, or after 3 seconds when it names none. An answer that asks for more than 10 seconds, or until a date, is not retried. With `--blocks blocks.json`, a long `Retry-After` on a 429 is saved, and later runs skip that board until the wait ends instead of asking again. `--skip-ats workable` leaves a board alone.
+- **Rate limits**: one retry for a timeout, a dropped connection, a 5xx or a 429, after the number of seconds the server asks for, or after 3 when it gives none. A 429 that asks for more than 10 seconds, or until a date, is not retried, and neither is a 5xx that asks for more than ten minutes. With `--blocks blocks.json`, a long `Retry-After` on a 429 is saved, and later runs skip that board until the wait ends instead of asking again. `--skip-ats workable` leaves a board alone.
 - A target that fails (wrong slug, changed response shape) is named in the summary and makes the exit code 1. It is never skipped silently. When no board could be read, an existing output file is left as it was.
 
 Live run of `examples/targets.csv` on 2026-10-09: Mistral AI 213 postings seen, Doctrine 38, Dataiku 19, Hugging Face 6, NVIDIA 34 from its search; 50 leads kept across the five.
@@ -101,7 +101,7 @@ python posting_check.py one.txt --title "<title printed above>" --location "<loc
 ## Tests
 
 ```bash
-python tests/test_posting_check.py   # 697/697 cases pass
+python tests/test_posting_check.py   # 703/703 cases pass
 python tests/test_ats_fetch.py       # selftest ok
 ```
 
@@ -112,6 +112,7 @@ Both files also run under pytest (`python -m pytest -q`, 2 tests) when it is ins
 - Regex rules, not a language model. They cover the phrasing seen so far in French and English (and Spanish years); a new phrasing can fall to `unclear` or, more rarely, get the wrong label. Read the evidence sentence before acting on a verdict.
 - France-centred: eligibility is "can someone living in France take this", and the place filter keeps France and scopes that include it.
 - The country list behind the remote rules is written by hand; a missing country gives `unclear`, unless the posting also names a place in France: then a role that is not remote is read as being there.
+- "Nice" is read as the town unless it is written as the phrase "nice to have": "a nice office" in a posting that names no other place counts as a place in France.
 - Careers APIs change without notice. A slug that worked can start returning 404.
 
 ## License
