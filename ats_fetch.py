@@ -147,11 +147,17 @@ def keep_refusals(path: str, refused: dict[str, str | None], now: dt.datetime) -
     return wrote
 
 
+# a tag ends at the first > outside a quoted value: class="[&>svg]:block" (Tailwind) ended it early and left the class as text
+# (2026-12-24: 18,723 of one page's 22,989 characters); only a quote after = opens a value: a comment may hold an apostrophe
+TAG = re.compile(r"""<[a-zA-Z/!?](?:[^>=]|=\s*(?:"[^"<]*"|'[^'<]*')|=(?!\s*(?:"[^"<]*"|'[^'<]*')))*>""")
+LI = re.compile(r"""(?i)<\s*li\b(?:[^>=]|=\s*(?:"[^"<]*"|'[^'<]*')|=(?!\s*(?:"[^"<]*"|'[^'<]*')))*>""")
+
+
 def plain(s: str | None) -> str:
     """Text without tags. A list item, paragraph or line break stays a line of its own: posting_check reads a
     posting line by line, and "5+ years" in one <li> read as nothing when every item ran into one line (review 5)."""
-    s = re.sub(r"(?i)<\s*(?:br\s*/?|/p|/li|/h[1-6]|/div|/tr)\s*>|<\s*li\b[^>]*>", "\n", html.unescape(s or ""))
-    s = html.unescape(re.sub(r"<[^>]+>", " ", s))
+    s = re.sub(r"(?i)<\s*(?:br\s*/?|/p|/li|/h[1-6]|/div|/tr)\s*>", "\n", html.unescape(s or ""))
+    s = html.unescape(TAG.sub(" ", LI.sub("\n", s)))
     s = re.sub(r"[^\S\n]+", " ", s)
     return re.sub(r" *\n[\s]*", "\n", s).strip()
 
@@ -464,6 +470,10 @@ def selftest() -> int:
                         # "Leader" is the lead's grade too (Ippon on Indeed, 2026-09-29); "Leadership" names a field
                         ("AI/ML TECHNICAL LEADER (H/F)", False), ("Data Scientist, Leadership Analytics", True)]:
         expect(f"title {title!r}", keep_title(title, senior_ok=False), want)
+    expect("a > inside a quoted class does not end the tag",
+           plain('<ul><li class="[&>svg]:x"><a class="a>b" href="/">Go</a> if 2 < 3</li></ul><a title="open>kept</a>'), "Go if 2 < 3\nkept")
+    expect("an apostrophe in a comment or a value does not swallow the text",
+           plain("<!-- l'offre --><p>5 ans d'expérience</p><a title='L&#39;offre'>Lire</a><p>c'est tout</p>"), "5 ans d'expérience\nLire c'est tout")
     expect("senior titles are kept by default", keep_title("Senior Machine Learning Engineer"), True)
     for title, want in [("AI Engineer", True), ("Data Scientist", True),
                         ("Ingénieur IA", True), ("Machine Learning Engineer Intern", False), ("Stage - Data Scientist", False),
