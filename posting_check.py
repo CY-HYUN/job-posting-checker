@@ -88,8 +88,11 @@ NOT_REQUIRED = [
 ]
 # "French is not optional" asks for French; the word "optional" alone says the opposite
 NOT_OPTIONAL = r"(?<!\bor )\bfrench\s+(?:is\s+(?:not|non)|isn['’]?t|non)[- ](?:an\s+)?optional\b"
-# The whole sentence only: in "Fluent French is required and you do not need to speak English" the refusal is about English
-NO_NEED = r"^\W*you\s+(?:(?:do|will)\s+not|don['’]?t|won['’]?t)\s+(?:need|have)\s+to\s+speak\s+french\W*$"
+# The whole sentence, with or without the job it is about: in "Fluent French is required and you do not need to speak English"
+# the refusal is about English
+THIS_JOB = r"(?:for|in)\s+(?:this|the)\s+(?:role|position|job|post)"
+NO_NEED = (r"^\W*(?:" + THIS_JOB + r",?\s+)?you\s+(?:(?:do|will)\s+not|don['’]?t|won['’]?t)\s+(?:need|have)\s+to\s+speak\s+french"
+           r"(?:\s+(?:" + THIS_JOB + r"|at\s+all|here|to\s+(?:apply|work\s+here|join(?:\s+us)?)))?\W*$")
 EITHER = [r"(french|fran[cç]ais)\s+(or|ou)\s+(english|anglais)", r"(english|anglais)\s+(or|ou)\s+(french|fran[cç]ais)"]
 OTHER_LANGUAGE = (r"\b(anglais|english|espagnol|spanish|allemand|german|italien|italian|arabe|arabic|chinois|chinese"
                   r"|n[ée]erlandais|dutch|portugais|portuguese)\b")
@@ -312,6 +315,16 @@ FRANCE_PLACE = (r"\b(?:paris|france|[iî]le[- ]de[- ]france|lyon|lille|toulouse|
                 # the Paris area's business suburbs, written bare by company boards (25 of 32 were read as abroad,
                 # 2026-10-18 check)
                 r"|boulogne[- ]billancourt|issy[- ]les[- ]moulineaux|courbevoie|puteaux|nanterre|levallois[- ]perret|neuilly[- ]sur[- ]seine|clichy|saint[- ]ouen|saint[- ]denis|saint[- ]cloud|rueil[- ]malmaison|suresnes|montrouge|ch[aâ]tillon|malakoff|vanves|meudon|s[eè]vres|clamart|antony|le plessis[- ]robinson|ivry[- ]sur[- ]seine|vitry[- ]sur[- ]seine|montreuil|pantin|aubervilliers|noisy[- ]le[- ]grand|massy|palaiseau|orsay|gif[- ]sur[- ]yvette|les ulis|courtaboeuf|evry|[ée]vry|v[ée]lizy[- ]villacoublay|v[ée]lizy|guyancourt|[ée]lancourt|saint[- ]quentin[- ]en[- ]yvelines|versailles|saint[- ]germain[- ]en[- ]laye|rungis|cr[ée]teil|marne[- ]la[- ]vall[ée]e|cergy)\b")
+# "Remote (Europe, except France)": a region, then France left out by name, alone or in a list ("excluding Spain and France",
+# "excluding France and Spain"). "Hors Paris, France" and "hors Île-de-France" are in France, and so is a town with "missions
+# hors France"; in "Europe hors Suisse / France" and "EU excluding Spain, Paris and France" the last names are places of work.
+LEFT_OUT = r"(?!" + FRANCE_PLACE + r")[\w.'’-]+(?:\s+(?!" + FRANCE_PLACE + r")[\w.'’-]+){0,2}"
+WITHOUT_FRANCE = (r"\b(?:europe|eu|emea|worldwide)\b[\s,(–—-]*(?:(?:except|excluding|excl\.|outside(?:\s+of)?|sauf|hors)\s+"
+                  r"(?:" + LEFT_OUT + r"(?:,\s*" + LEFT_OUT + r")*,?\s*(?:&|\b(?:and|or|et|ou)\b)\s*)?|(?:but\s+)?not\s+)"
+                  r"france(?=\s*(?:[\]),;/.&]|$|\b(?:and|or|et|ou)\b)|\s+[–—-])")
+# D11 also reads sentences, where "outside France" and "not France" are mostly about someone else: here the field only
+ELIGIBLE_DENY["D13 location field is a region without France (F)"] = (
+    r"^(?:(?!" + FRANCE_PLACE + r").)*" + WITHOUT_FRANCE + r"(?!.*" + FRANCE_PLACE + r")")
 # "Nice to have" as a heading, after a mark or after "is": the phrase. "Our team moved to Nice to have more space" is the town
 NICE_TO_HAVE_PHRASE = re.compile(r"\bnice-to-haves?\b|(?:^\W*|[(\[/:|–—-][\s'“*]*)nice to haves?\b"
                                  r"|\b(?:is|are|be|also|a)\s+(?-i:nice) to haves?\b", I)
@@ -319,7 +332,7 @@ NICE_TO_HAVE_PHRASE = re.compile(r"\bnice-to-haves?\b|(?:^\W*|[(\[/:|–—-][\s
 # Vélizy-Villacoublay (78)", Indeed's "Courbevoie (92)" (Indeed 2026-10-04: two postings read as "place unclear").
 # Case-sensitive, so "une équipe de (12) personnes" is not a place.
 FRANCE_DEPT = re.compile(r"\b[A-ZÀ-Ý][\w'’-]*(?:[ -][A-ZÀ-Ý][\w'’-]*)*\s*\(\s*(?:0[1-9]|[1-8]\d|9[0-5]|2[AB]|97[1-6])\s*\)")
-FIELD_ONLY = {"D9 location field ends with a non-France place (F)", "D12 location field ends with a city and a US state code (F)", "U1 bare remote location (F)",
+FIELD_ONLY = {"D9 location field ends with a non-France place (F)", "D12 location field ends with a city and a US state code (F)", "D13 location field is a region without France (F)", "U1 bare remote location (F)",
               "U2 bare global location (F)", "A1 location field names a France-containing region (F)"}
 _ELIG = {k: re.compile(v, I) for d in (ELIGIBLE_DENY, ELIGIBLE_UNCLEAR, ELIGIBLE_ALLOW) for k, v in d.items()}
 # A location label at the start of a line, read to the end of that line ("Location: Remote (U.S. only)").

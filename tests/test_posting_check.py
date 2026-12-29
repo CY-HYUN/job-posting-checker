@@ -663,6 +663,10 @@ MISREAD = [  # (text, location, section, field, expected)
     ("You do not need to speak French.", "", "french", "verdict", N),
     ("You don’t have to speak French.", "", "french", "verdict", N),
     ("You will not need to speak French.", "", "french", "verdict", N),
+    *[(text, "", "french", "verdict", N) for text in (
+        "You do not need to speak French for this role.", "You don’t need to speak French for this position.",
+        "You will not need to speak French to apply.", "You do not have to speak French at all.",
+        "For this role, you do not need to speak French.")],
     # what the candidate does not need is something else, and French stays required
     *[(text, "", "french", "verdict", R) for text in (
         "Fluent French is required and you do not need to speak English.", "Fluent French required (you do not need to speak English).",
@@ -672,6 +676,7 @@ MISREAD = [  # (text, location, section, field, expected)
         "Fluent French is required and a PhD isn't necessary.", "Fluent French is required and a degree is not required.",
         "Fluent French is required and degrees aren't necessary.",
         "You do not need to be fluent in French, but B1 French is required.", "You do not need to speak French perfectly, B2 French is required.",
+        "You do not need to speak French for this role but fluent French is required for the next.",
         "You do not need to speak French to apply, but clients expect B2 French.")],
     # and the refusal that is about French too stays one clause
     *[(text, "", "french", "verdict", N) for text in (
@@ -724,7 +729,12 @@ MISREAD = [  # (text, location, section, field, expected)
     ("Travel costs within France not included.", "Lyon", "remote", "france_eligible", "yes"),
     ("All public holidays in France excluded.", "Lyon", "remote", "france_eligible", "yes"),
     ("Fully remote role.", "Remote (Europe, except France)", "remote", "france_eligible", "no"),
-    ("Fully remote role.", "Remote, no France restriction", "remote", "france_eligible", "yes"),
+    *[("Fully remote role.", place, "remote", "france_eligible", "no") for place in (
+        "EMEA outside France", "Europe outside of France", "Remote (Europe, not France)", "Europe (outside Spain and France)")],
+    *[("Fully remote role.", place, "remote", "france_eligible", "yes") for place in (
+        "Remote, no France restriction", "Paris or Remote (Europe, outside France)", "Remote (Europe outside France) or Lyon")],
+    # a sentence about others outside France says nothing about the candidate
+    ("Fully remote role.\nWe have clients in Europe outside France.", "Remote (Europe)", "remote", "france_eligible", "yes"),
 ]
 
 

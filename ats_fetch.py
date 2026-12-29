@@ -38,7 +38,7 @@ import urllib.request
 import xml.etree.ElementTree as ET
 from concurrent.futures import ThreadPoolExecutor
 
-from posting_check import FRANCE_PLACE, eligibility
+from posting_check import FRANCE_PLACE, WITHOUT_FRANCE, eligibility
 
 TIMEOUT, RETRY_WAIT = 25, 3
 UA = {"User-Agent": "job-posting-checker/1.0 (+https://github.com/CY-HYUN/job-posting-checker)"}
@@ -368,11 +368,6 @@ def keep_title(title: str, senior_ok: bool = True) -> bool:
     return bool(TITLE_KEEP.search(title)) and not TITLE_DROP.search(title) and (senior_ok or not is_senior(title))
 
 
-# "Remote (Europe, except France)": a region, then France left out by name. "Hors Paris, France" and "hors Île-de-France" are
-# in France, and so is a town with "missions hors France"
-WITHOUT_FRANCE = re.compile(r"\b(?:europe|eu|emea|worldwide)\b[\s,(–—-]*(?:except|excluding|excl\.|(?:but\s+)?not|outside(?:\s+of)?|sauf|hors)\s+france\s*(?=[),;/]|$)", re.I)
-
-
 def keep_place(location: str) -> bool:
     """A place in France, a remote scope that holds France (Europe, EMEA, worldwide) or a bare "Remote" (posting_check
     asks about it later). The ATS remote flag is not read: Mistral marks Palo Alto roles remote, Criteo marks Barcelona
@@ -382,7 +377,8 @@ def keep_place(location: str) -> bool:
         return True
     for p in parts:
         label, hits = eligibility(p, True)
-        if WITHOUT_FRANCE.search(p) and not re.search(FRANCE_PLACE, WITHOUT_FRANCE.sub(" ", p), re.I):
+        rest, left_out = re.subn(WITHOUT_FRANCE, " ", p, flags=re.I)
+        if left_out and not re.search(FRANCE_PLACE, rest, re.I):
             continue                    # but "Paris or Remote (Europe, except France)" still holds Paris
         # "Paris, FR": Teamtailor writes the country as its ISO code, and a suburb name alone is in no list
         if re.search(FRANCE_PLACE, p, re.I) or re.search(r"(?:^|,\s*)FR\s*$", p) or label == "allow" or (label == "unclear" and hits):
@@ -680,6 +676,11 @@ def selftest() -> int:
                         # France left out by name (2026-12-24)
                         ("Remote (Europe, except France)", False), ("EMEA outside France", False), ("Remote (Europe, not France)", False),
                         ("Télétravail Europe hors France", False),
+                        ("Remote - EU (excluding France and Spain)", False), ("EMEA except France.", False),
+                        ("Europe (excluding Spain and France)", False), ("Europe except the UK, Spain and France", False),
+                        ("Europe hors France et Suisse", False), ("Europe excluding France - Remote", False),
+                        ("Europe except France and Spain, or Lyon", True), ("Remote, EU excluding Spain, Paris and France", True),
+                        ("EMEA excluding France-based roles", True),
                         ("Paris; Remote (Europe, except France)", True), ("Paris or Remote (Europe, except France)", True),
                         ("Europe (hors France d'outre-mer)", True),
                         # the word is about something else: a town, a region, an office, another country
